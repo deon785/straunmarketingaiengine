@@ -190,18 +190,6 @@ const PhoneInput = React.memo(({ inputRef, disabled }) => {
         letterSpacing: '0.5px'
       }}>
         PHONE NUMBER 
-        <span style={{
-          display: 'inline-block',
-          background: '#f0f2ff',
-          color: '#667eea',
-          fontSize: '11px',
-          padding: '2px 8px',
-          borderRadius: '10px',
-          marginLeft: '8px',
-          fontWeight: '500'
-        }}>
-          OPTIONAL
-        </span>
       </label>
       <div style={{ position: 'relative' }}>
         <input
@@ -684,10 +672,11 @@ const Auth = () => {
   }, []); // No dependencies needed anymore
   
   // ============ SIGN UP ============
+    // ============ SIGN UP ============
   const handleSignUp = useCallback(async (values) => {
     const { email, password, phone } = values;
     
-    // ✅ FIXED: Clean phone number with exact length logic
+    // Clean phone number
     let cleanedPhone = null;
     if (phone) {
       let raw = phone.replace(/[\s\-\(\)\.]/g, '');
@@ -699,128 +688,92 @@ const Auth = () => {
       } else {
         cleanedPhone = digits;
       }
-      
-      if (cleanedPhone.length !== 12) {
-        console.warn('⚠️ Phone number should be 12 digits after formatting');
-      }
     }
 
     try {
       setLoading(true);
-      setMessage({ text: '', type: '' }); // Clear old messages
+      setMessage({ text: '', type: '' });
       
       const { data: authData, error: authError } = await supabase.auth.signUp({
         email,
         password,
         options: {
           data: { phone: cleanedPhone },
-          emailRedirectTo: `${window.location.origin}/app`,
         },
       });
 
       if (authError) throw authError;
 
-      if (authData.user) {
-        // Create profile
-        try {
-          const { error: insertError } = await supabase
-            .from('profiles')
-            .insert([{
-              user_id: authData.user.id,
-              email: email,
-              phone_number: cleanedPhone || null,
-              role: isAdminEmail(email) ? 'is_admin' : 'user'
-            }]);
+      // ✅ HARD GUARD: If Supabase doesn't give us a session, something is wrong in the dashboard.
+      if (!authData?.session) {
+        throw new Error("Signup succeeded but no session was created. Try to sign in.");
+      }
 
-          if (insertError) {
-            console.error('Profile creation error:', insertError);
-          }
-        } catch (profileError) {
-          console.error('Profile creation failed:', profileError);
-        }
+      // 1. Create profile
+      try {
+        const { error: insertError } = await supabase
+          .from('profiles')
+          .insert([{
+            user_id: authData.user.id,
+            email: email,
+            phone_number: cleanedPhone || null,
+            role: isAdminEmail(email) ? 'is_admin' : 'user'
+          }]);
 
-        // Generate referral code
-        await generateReferralCode(authData.user.id, email);
-        
-        if (referralCode) {
-          await processReferral(authData.user.id, referralCode);
-        }
+        if (insertError) console.error('Profile creation error:', insertError);
+      } catch (profileError) {
+        console.error('Profile creation failed:', profileError);
+      }
 
-        // ✅ Check if user is confirmed
-        if (authData.user.confirmed_at) {
-          // User is confirmed - sign them in
-          const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-            email,
-            password,
-          });
+      // 2. Generate referral code
+      await generateReferralCode(authData.user.id, email);
+      
+      // 3. Process referral if applicable
+      if (referralCode) {
+        await processReferral(authData.user.id, referralCode);
+      }
 
-          if (signInError) {
-            bouncer.reset();
-            setLoading(false);
-            setMessage({ text: signInError.message, type: 'error' });
-            return;
-          }
+      // 4. Store user locally
+      await storeUserInLocalStorage(authData);
+      
+      setMessage({
+        text: 'Account created successfully! Redirecting...',
+        type: 'success',
+      });
 
-          // Store user
-          storeUserInLocalStorage(authData);
-          
-          setMessage({
-            text: 'Account created successfully!',
-            type: 'success',
-          });
-
-          resetNavigation();
-          
-          // Poll for auth state to be ready
-          let authReady = false;
-          let attempts = 0;
-          const maxAttempts = 10;
-          
-          while (attempts < maxAttempts && !authReady) {
-            attempts++;
-            try {
-              const { data: { session } } = await supabase.auth.getSession();
-              if (session) {
-                authReady = true;
-                break;
-              }
-            } catch (err) {
-              console.log('⏳ Waiting for auth session...', attempts);
-            }
-            await new Promise(resolve => setTimeout(resolve, 300));
-          }
-
-          setLoading(false);
-
-          // ✅ ONLY navigate on SUCCESS
-          setTimeout(() => {
-            if (intent === 'buyer') {
-              navigate('/buyer-decision', { replace: true });
-            } else if (intent === 'seller') {
-              navigate('/seller-decision', { replace: true });
-            } else {
-              navigate('/app', { replace: true });
-            }
-          }, 300);
-
+      resetNavigation();
+      
+      // 5. Wait for auth state to propagate (max 3 seconds)
+      let authReady = false;
+      let attempts = 0;
+      while (attempts < 10 && !authReady) {
+        attempts++;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) {
+          authReady = true;
         } else {
-          // Email confirmation required
-          bouncer.reset();
-          setLoading(false);
-          setMessage({ 
-            text: '📧 Please check your email to confirm your account before signing in.', 
-            type: 'success' 
-          });
-          setIsSignUp(false); // Switch to login mode
+          await new Promise(resolve => setTimeout(resolve, 300));
         }
       }
+
+      setLoading(false);
+
+      // 6. Navigate directly. No email confirmation needed.
+      setTimeout(() => {
+        if (intent === 'buyer') {
+          navigate('/buyer-decision', { replace: true });
+        } else if (intent === 'seller') {
+          navigate('/seller-decision', { replace: true });
+        } else {
+          navigate('/app', { replace: true });
+        }
+      }, 300);
+
     } catch (error) {
       console.error('Sign up error:', error);
       
-      // ✅ FIXED: Show the error and STAY ON THE PAGE. Do not navigate away.
       let errorMessage = error.message || 'Sign up failed. Please try again.';
       
-      // Make common Supabase errors friendlier
       if (errorMessage.includes('already registered') || errorMessage.includes('User already registered')) {
         errorMessage = 'An account with this email already exists. Please sign in instead.';
       } else if (errorMessage.includes('Password should be')) {
@@ -834,11 +787,10 @@ const Auth = () => {
         type: 'error',
       });
 
-      // ✅ DO NOT NAVIGATE AWAY HERE. Let the user read the error.
       setLoading(false);
     }
-  }, [referralCode, isAdminEmail, generateReferralCode, processReferral, resetNavigation, storeUserInLocalStorage, navigate, bouncer, intent]);
-  
+  }, [referralCode, isAdminEmail, generateReferralCode, processReferral, resetNavigation, storeUserInLocalStorage, navigate, intent]);
+
   // ============ SIGN IN ============
   const handleSignIn = useCallback(async (values) => {
     const { email, password } = values;
@@ -1005,61 +957,55 @@ const Auth = () => {
     }
   }, []);
 
-  // ✅ If user is already logged in, redirect based on intent
+  // ✅ If user is already logged in, redirect based on their actual database state
   useEffect(() => {
-    // Don't run if user is in reset password mode
     if (sessionStorage.getItem('passwordResetMode') === 'true') return;
-    
-    // ✅ CRITICAL: Don't skip login if user explicitly clicked "Log In"
-    if (isFreshLogin) {
-        console.log('🔒 Fresh login requested - showing login form');
-        return;
-    }
+    if (isFreshLogin) return; // User explicitly wants to see the login form
 
     const checkExistingSession = async () => {
       try {
-        // ✅ FIX: Add a timeout so it doesn't freeze the app
         const sessionPromise = supabase.auth.getSession();
         const timeoutPromise = new Promise((_, reject) => 
             setTimeout(() => reject(new Error('Session check timed out')), 3000)
         );
 
         const { data: { session } } = await Promise.race([sessionPromise, timeoutPromise]);
-        if (!session) {
-            console.log('🔓 No existing session - showing login form');
-            return;
-        }
+        if (!session) return;
 
-        console.log('✅ Existing session found - skipping login');
+        console.log('✅ Existing session found - checking DB state');
         
-        // ✅ Determine where to redirect after login
-        const getPostLoginPath = () => {
-            // 1. If there's an intent from the homepage, use it
-            if (intent === 'buyer') return '/buyer-decision';
-            if (intent === 'seller') return '/seller-decision';
-            
-            // 2. If there's an active mode, go to /app
-            const savedMode = localStorage.getItem('straun_selectedMode');
-            const timestamp = localStorage.getItem('straun_selectedMode_timestamp');
-            const MODE_EXPIRY_MS = 60 * 60 * 1000;
-            
-            if (savedMode && timestamp) {
-                const age = Date.now() - parseInt(timestamp);
-                if (age < MODE_EXPIRY_MS) {
-                    return '/app';
-                }
-            }
-            
-            // 3. Default: show mode selection
-            return '/mode-selection';
-        };
+        // 1. Fetch their actual profile from the database
+        const { data: profile } = await supabase
+            .from('profiles')
+            .select('is_seller, is_buyer, seller_setup_completed, buyer_setup_completed')
+            .eq('user_id', session.user.id)
+            .maybeSingle();
 
-         navigate(getPostLoginPath(), { replace: true });
-            
-        } catch (error) {
-            console.warn('⚠️ Session check failed or timed out:', error.message);
-            // Do nothing - let the user see the login form
+        // 2. Smart Routing: Send them EXACTLY where they need to be
+        let destination = '/app';
+
+        if (intent === 'buyer') {
+            destination = '/buyer-decision';
+        } else if (intent === 'seller') {
+            destination = '/seller-decision';
+        } else if (!profile || (!profile.is_seller && !profile.is_buyer)) {
+            // They have no mode at all. Send to selection.
+            destination = '/mode-selection';
+        } else if (profile.is_buyer && !profile.buyer_setup_completed) {
+            // They picked buyer, but didn't finish the form.
+            destination = '/buyer-decision';
+        } else if (profile.is_seller && !profile.seller_setup_completed) {
+            // They picked seller, but didn't finish the form.
+            destination = '/seller-decision';
         }
+
+        console.log(`🚀 Routing user to: ${destination}`);
+        navigate(destination, { replace: true });
+            
+      } catch (error) {
+          console.warn('⚠️ Session check failed or timed out:', error.message);
+          // Do nothing - let the user see the login form
+      }
     };
 
     checkExistingSession();

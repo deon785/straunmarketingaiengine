@@ -4,6 +4,7 @@ import { supabase } from './lib/supabase';
 
 const AdminErrorAnalytics = () => {
     const [errorData, setErrorData] = useState([]);
+    const [rawErrors, setRawErrors] = useState([]);
     const [errorStats, setErrorStats] = useState({
         totalErrors: 0,
         uniqueUsers: 0,
@@ -55,12 +56,24 @@ const AdminErrorAnalytics = () => {
     const loadErrorAnalytics = async () => {
         setLoading(true);
         try {
-            const { data: summary, error } = await supabase
+            // 1. Fetch Summary
+            const { data: summary, error: summaryError } = await supabase
                 .from('error_summary')
                 .select('*')
                 .order('total_occurrences', { ascending: false });
 
-            if (error) throw error;
+            if (summaryError) throw summaryError;
+
+            // 2. Fetch Raw Errors (Last 50)
+            const { data: raw, error: rawError } = await supabase
+                .from('error_tracking')
+                .select('*')
+                .order('timestamp', { ascending: false })
+                .limit(50);
+
+            if (!rawError && raw) {
+                setRawErrors(raw);
+            }
 
             const summaryData = summary || [];
             
@@ -98,22 +111,15 @@ const AdminErrorAnalytics = () => {
         if (!window.confirm(`Reset count for error "${errorCode}"?`)) return;
 
         try {
-            const { error } = await supabase
-                .from('error_summary')
-                .update({ 
-                    total_occurrences: 0, 
-                    unique_users: 0,
-                    reset_count: supabase.sql`reset_count + 1`,
-                    last_reset: new Date().toISOString()
-                })
-                .eq('error_code', errorCode);
+            const { error } = await supabase.rpc('increment_reset_count', {
+                error_code_param: errorCode
+            });
 
             if (error) throw error;
 
             setResetMessage(`✅ Count for "${errorCode}" has been reset!`);
             setTimeout(() => setResetMessage(''), 3000);
             await loadErrorAnalytics();
-
         } catch (err) {
             alert('❌ Failed to reset count: ' + err.message);
         }
@@ -124,21 +130,13 @@ const AdminErrorAnalytics = () => {
         if (!window.confirm('⚠️ Reset ALL error counts to 0?')) return;
 
         try {
-            const { error } = await supabase
-                .from('error_summary')
-                .update({ 
-                    total_occurrences: 0, 
-                    unique_users: 0,
-                    reset_count: supabase.sql`reset_count + 1`,
-                    last_reset: new Date().toISOString()
-                });
+            const { error } = await supabase.rpc('increment_reset_count_all');
 
             if (error) throw error;
 
             setResetMessage('✅ All error counts have been reset!');
             setTimeout(() => setResetMessage(''), 3000);
             await loadErrorAnalytics();
-
         } catch (err) {
             alert('❌ Failed to reset counts: ' + err.message);
         }
@@ -147,25 +145,17 @@ const AdminErrorAnalytics = () => {
     // Auto-reset errors with 100+ occurrences
     const checkAndAutoReset = async () => {
         const errorsToReset = errorData.filter(e => e.total_occurrences >= 100);
-        
-        if (errorsToReset.length > 0) {
-            const errorCodes = errorsToReset.map(e => e.error_code);
-            
-            try {
-                const { error } = await supabase
-                    .from('error_summary')
-                    .update({ 
-                        total_occurrences: 0, 
-                        unique_users: 0,
-                        reset_count: supabase.sql`reset_count + 1`,
-                        last_reset: new Date().toISOString()
-                    })
-                    .in('error_code', errorCodes);
 
-                if (!error) {
-                    console.log(`🔄 Auto-reset ${errorsToReset.length} errors`);
-                    await loadErrorAnalytics();
+        if (errorsToReset.length > 0) {
+            try {
+                // You can loop through and call the single reset function
+                for (const err of errorsToReset) {
+                    await supabase.rpc('increment_reset_count', {
+                        error_code_param: err.error_code
+                    });
                 }
+                console.log(`🔄 Auto-reset ${errorsToReset.length} errors`);
+                await loadErrorAnalytics();
             } catch (err) {
                 console.error('Auto-reset failed:', err);
             }
@@ -412,11 +402,11 @@ const AdminErrorAnalytics = () => {
                             <th style={{ padding: '12px', textAlign: 'center', color: '#000' }}>Action</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        {errorData.length === 0 ? (
+                                        <tbody>
+                        {(!errorData || errorData.length === 0) ? (
                             <tr>
                                 <td colSpan="7" style={{ padding: '40px', textAlign: 'center', color: '#6c757d' }}>
-                                    ✅ No errors tracked yet
+                                    ✅ No errors tracked yet. (Data length: {errorData?.length || 0})
                                 </td>
                             </tr>
                         ) : (
@@ -532,6 +522,53 @@ const AdminErrorAnalytics = () => {
                 }}>
                     Active
                 </span>
+            </div>
+            
+            {/* SECTION 2: Raw Error Logs */}
+            <div style={{
+                background: 'white',
+                borderRadius: '8px',
+                marginTop: '30px',
+                padding: '20px',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+            }}>
+                <h3 style={{ color: '#000', margin: '0 0 15px 0' }}>🕵️ Recent Error Logs (Who & When)</h3>
+                
+                <div style={{ maxHeight: '400px', overflowY: 'auto' }}>
+                    {rawErrors.length === 0 ? (
+                        <p style={{ color: '#6c757d', textAlign: 'center' }}>No recent raw errors.</p>
+                    ) : (
+                        rawErrors.map((err) => (
+                            <div key={err.id} style={{
+                                padding: '12px',
+                                borderBottom: '1px solid #dee2e6',
+                                fontSize: '13px'
+                            }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                                    <strong style={{ color: '#dc3545' }}>{err.error_code}</strong>
+                                    <span style={{ color: '#6c757d', fontSize: '11px' }}>
+                                        {new Date(err.timestamp).toLocaleString()}
+                                    </span>
+                                </div>
+                                <p style={{ margin: '0 0 4px 0', color: '#111827' }}>
+                                    {err.error_message}
+                                </p>
+                                <div style={{ fontSize: '11px', color: '#6c757d' }}>
+                                    Route: <span style={{ background: '#f1f5f9', padding: '2px 4px', borderRadius: '4px' }}>{err.route}</span> | 
+                                    User: {err.user_id ? err.user_id.substring(0, 8) : 'Anonymous'}
+                                </div>
+                                {err.error_stack && (
+                                    <details style={{ marginTop: '6px' }}>
+                                        <summary style={{ cursor: 'pointer', color: '#0d6efd', fontSize: '11px' }}>View Stack Trace</summary>
+                                        <pre style={{ background: '#1e293b', color: '#e2e8f0', padding: '10px', borderRadius: '6px', fontSize: '10px', overflowX: 'auto', marginTop: '6px' }}>
+                                            {err.error_stack}
+                                        </pre>
+                                    </details>
+                                )}
+                            </div>
+                        ))
+                    )}
+                </div>
             </div>
         </div>
     );

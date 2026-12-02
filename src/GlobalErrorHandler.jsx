@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { errorRecovery, ErrorSeverity } from './utils/errorRecovery.js';
 import * as Sentry from "@sentry/react";
 import { toast } from 'react-hot-toast';
+import errorTracker from './errorTracker'; 
 
 export function GlobalErrorHandler({ children }) {
   const [showFallback, setShowFallback] = useState(false);
@@ -24,6 +25,12 @@ export function GlobalErrorHandler({ children }) {
       
       const error = event.error || event;
       console.error('[Global] Uncaught error:', error);
+
+      // Track the error in database
+      errorTracker.trackError(error, {
+        route: window.location.pathname,
+        severity: 'critical'
+      });
       
       if (errorRecovery && errorRecovery.handleError) {
         errorRecovery.handleError(error, {
@@ -56,6 +63,12 @@ export function GlobalErrorHandler({ children }) {
       
       const error = event.reason;
       console.error('[Global] Unhandled rejection:', error);
+
+      // Track the error in database
+      errorTracker.trackError(error, {
+        route: window.location.pathname,
+        severity: 'critical'
+      });
       
       if (errorRecovery && errorRecovery.handleError) {
         errorRecovery.handleError(error, {

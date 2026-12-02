@@ -31,22 +31,8 @@ ChartJS.register(
   Filler
 );
 
-export function SuspiciousActivityMonitor() {
+export function SuspiciousActivityMonitor({ suspiciousUsers, setSuspiciousUsers, handleBlockUser }) {
     const [refresh, setRefresh] = useState(0);
-    
-    useEffect(() => {
-        const interval = setInterval(() => {
-            const users = userMonitor.getSuspiciousUsers(10);
-            setSuspiciousUsers(users);
-        }, 10000);
-        
-        return () => clearInterval(interval);
-    }, [refresh]);
-    
-    const handleBlockUser = (userId, minutes = 30) => {
-        userMonitor.temporaryBlock(userId, minutes);
-        setRefresh(prev => prev + 1);
-    };
     
     return (
         <div style={{
@@ -3311,6 +3297,12 @@ const AdminDashboard = () => {
               >
                 Cancel
               </button>
+              {/*  Render the Suspicious Activity Monitor */}
+              <SuspiciousActivityMonitor 
+                suspiciousUsers={suspiciousUsers} 
+                setSuspiciousUsers={setSuspiciousUsers} 
+                handleBlockUser={(userId) => handleBanUser(userId, 'Suspicious activity')} 
+              />
             </div>
           </div>
         </div>

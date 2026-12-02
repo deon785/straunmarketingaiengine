@@ -13,29 +13,51 @@ class ErrorTracker {
     }
 
     async trackError(error, context = {}) {
-        const errorData = {
-            error_code: error.code || 'UNKNOWN_ERROR',
-            error_message: error.message || 'Unknown error occurred',
-            error_stack: error.stack,
-            route: context.route || window.location.pathname,
-            user_id: context.userId || null,
-            user_agent: navigator.userAgent,
-            severity: context.severity || 'error',
-            timestamp: new Date().toISOString()
-        };
+        try {
+            // ✅ Extract the exact file and line number from the stack trace
+            let errorLocation = 'Unknown';
+            if (error.stack) {
+                const stackLines = error.stack.split('\n');
+                // Usually the 2nd line contains the file path
+                if (stackLines.length > 1) {
+                    // Regex to find something like /src/App.jsx:45:12
+                    const match = stackLines[1].match(/\((.*?):(\d+):(\d+)\)/) || stackLines[1].match(/at (.*?):(\d+):(\d+)/);
+                    if (match) {
+                        // Get just the file name (e.g., AdminDashboard.jsx)
+                        const fullPath = match[1];
+                        const fileName = fullPath.split('/').pop();
+                        errorLocation = `${fileName}:${match[2]}`; 
+                    }
+                }
+            }
 
-        // Add to cache
-        this.errorCache.push(errorData);
+            const errorData = {
+                // ✅ If we found the location, use it as the error code!
+                error_code: error.code || errorLocation || 'UNKNOWN_ERROR',
+                error_message: error.message || 'Unknown error occurred',
+                error_stack: error.stack,
+                route: context.route || window.location.pathname,
+                user_id: context.userId || null,
+                user_agent: navigator.userAgent,
+                severity: context.severity || 'error',
+                timestamp: new Date().toISOString()
+            };
 
-        // Update summary in real-time
-        this.updateSummary(errorData);
+            // Add to cache
+            this.errorCache.push(errorData);
 
-        // Flush if batch is full
-        if (this.errorCache.length >= this.batchSize) {
-            this.flush();
+            // Update summary in real-time
+            await this.updateSummary(errorData);
+
+            // Flush if batch is full
+            if (this.errorCache.length >= this.batchSize) {
+                this.flush();
+            }
+
+            return errorData;
+        } catch (err) {
+            console.warn('ErrorTracker failed safely:', err);
         }
-
-        return errorData;
     }
 
     async updateSummary(errorData) {

@@ -1,5 +1,5 @@
 // src/ModeSelection.jsx
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthState, useAuthActions } from './AuthContext';
 import { supabase } from './lib/supabase';
@@ -7,25 +7,9 @@ import './App.css';
 
 const ModeSelection = () => {
     const navigate = useNavigate();
-    const { user, isAuthenticated, selectedMode } = useAuthState();
+    const { user } = useAuthState();
     const { setMode, clearAuthState } = useAuthActions();
-
-    // ✅ If mode is already set and valid, skip to /app
-    React.useEffect(() => {
-        if (selectedMode) {
-            const timestamp = localStorage.getItem('straun_selectedMode_timestamp');
-            const MODE_EXPIRY_MS = 60 * 60 * 1000;
-            
-            if (timestamp) {
-                const age = Date.now() - parseInt(timestamp);
-                if (age < MODE_EXPIRY_MS) {
-                    console.log('✅ [ModeSelection] Active mode found, redirecting to /app');
-                    navigate('/app', { replace: true });
-                    return;
-                }
-            }
-        }
-    }, [selectedMode, navigate]);
+    const [saving, setSaving] = useState(false);
 
     // ✅ Safe navigation
     const safeNavigate = (path) => {
@@ -33,31 +17,45 @@ const ModeSelection = () => {
             navigate(path);
         } catch (err) {
             console.warn('[ModeSelection] Navigation failed:', err);
-            try {
-                window.location.href = path;
-            } catch (fallbackErr) {
-                console.error('[ModeSelection] Fallback failed:', fallbackErr);
-            }
+            window.location.href = path;
         }
     };
 
     // ✅ Handle mode selection
-    const handleModeSelect = (mode) => {
-        console.log(`🚀 [ModeSelection] User selected: ${mode}`);
+    const handleModeSelect = async (mode) => {
+        if (!user?.id) return; // Safety check
+        setSaving(true);
         
-        // Set mode in AuthContext (saves to localStorage)
-        setMode(mode);
+        // 1. Save to localStorage for the current session (UI state)
+        setMode(mode); 
         
-        // Navigate to decision page
-        setTimeout(() => {
-            if (mode === 'buyer') {
-                safeNavigate('/buyer-decision');
-            } else if (mode === 'seller') {
-                safeNavigate('/seller-decision');
-            }
-        }, 100);
-    };
+        try {
+            // 2. Save the capability to the database so Admin dashboard knows
+            const updateData = mode === 'buyer' 
+                ? { is_buyer: true } 
+                : { is_seller: true };
 
+            const { error } = await supabase
+                .from('profiles')
+                .update(updateData)
+                .eq('user_id', user.id);
+
+            if (error) console.error("Failed to save mode to database:", error);
+            
+        } catch (err) {
+            console.error("DB Error:", err);
+        } finally {
+            setSaving(false);
+        }
+        
+        // 3. Send them to the setup form
+        if (mode === 'buyer') {
+            safeNavigate('/buyer-decision');
+        } else {
+            safeNavigate('/seller-decision');
+        }
+    };  
+    
     // ✅ Handle back to login
     const handleBack = async () => {
         try {
@@ -75,91 +73,90 @@ const ModeSelection = () => {
 
     return (
         <div className="mode-selection-page" style={{ minHeight: '100vh', background: '#eeeeee' }}>
-            
-                <div className="mode-selection-screen">
-                    
-                    <div className="mode-selection-header">
-                        <h1 className="mode-selection-title">
-                            Welcome to Straun Marketing AI Engine
-                        </h1>
-                        <p className="mode-selection-subtitle" style={{ color: '#0f172a' }}>
-                            {user?.email 
-                                ? `Signed in as ${user.email}` 
-                                : 'Choose how you want to use the platform:'}
+            <div className="mode-selection-screen">
+                <div className="mode-selection-header">
+                    <h1 className="mode-selection-title">
+                        Welcome to Straun Marketing AI Engine
+                    </h1>
+                    <p className="mode-selection-subtitle" style={{ color: '#0f172a' }}>
+                        {user?.email 
+                            ? `Signed in as ${user.email}` 
+                            : 'Choose how you want to use the platform:'}
+                    </p>
+                    <p className="mode-selection-required">
+                        <strong>Important:</strong> You must complete the setup form for your chosen mode before proceeding.
+                    </p>
+                </div>
+                
+                <div className="mode-selection-cards">
+                    <div className="mode-card seller-mode-card">
+                        <div className="mode-card-icon">🛒</div>
+                        <h2 className="mode-card-title">I'm a Seller</h2>
+                        <p className="mode-card-description">
+                            List your products and find customers who are interested in what you're selling.
                         </p>
-                        <p className="mode-selection-required">
-                            <strong>Important:</strong> You must complete the setup form for your chosen mode before proceeding.
-                        </p>
-                    </div>
-                    
-                    <div className="mode-selection-cards">
-                        <div className="mode-card seller-mode-card">
-                            <div className="mode-card-icon">🛒</div>
-                            <h2 className="mode-card-title">I'm a Seller</h2>
-                            <p className="mode-card-description">
-                                List your products and find customers who are interested in what you're selling.
-                            </p>
-                            <button 
-                                onClick={() => handleModeSelect('seller')}
-                                className="mode-card-button"
-                            >
-                                Choose Seller Mode
-                            </button>
-                            <div className="mode-requirements">
-                                <p><strong>Required for Seller Setup:</strong></p>
-                                <ul className="mode-features">
-                                    <li>Your location</li>
-                                    <li>Phone number</li>
-                                    <li>At least one product to sell</li>
-                                </ul>
-                            </div>
-                        </div>
-                        
-                        <div className="mode-card buyer-mode-card">
-                            <div className="mode-card-icon">🔍</div>
-                            <h2 className="mode-card-title">I'm a Buyer</h2>
-                            <p className="mode-card-description">
-                                Find products you're looking for and connect with sellers in your area.
-                            </p>
-                            <button 
-                                onClick={() => handleModeSelect('buyer')}
-                                className="mode-card-button"
-                            >
-                                Choose Buyer Mode
-                            </button>
-                            <div className="mode-requirements">
-                                <p><strong>Required for Buyer Setup:</strong></p>
-                                <ul className="mode-features">
-                                    <li>Your location</li>
-                                    <li>Phone number</li>
-                                    <li>Product interests</li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div className="mode-selection-footer">
-                        <p className="mode-note">
-                            <strong>Note:</strong> You will be required to complete a setup form for your chosen mode.
-                        </p>
-                        <button
-                            onClick={handleBack}
-                            style={{
-                                marginTop: '20px',
-                                background: 'none',
-                                border: 'none',
-                                color: '#666',
-                                cursor: 'pointer',
-                                fontSize: '14px',
-                                textDecoration: 'underline'
-                            }}
+                        <button 
+                            onClick={() => handleModeSelect('seller')}
+                            className="mode-card-button"
+                            disabled={saving}
                         >
-                            ← Back to Login
+                            {saving ? 'Saving...' : 'Choose Seller Mode'}
                         </button>
+                        <div className="mode-requirements">
+                            <p><strong>Required for Seller Setup:</strong></p>
+                            <ul className="mode-features">
+                                <li>Your location</li>
+                                <li>Phone number</li>
+                                <li>At least one product to sell</li>
+                            </ul>
+                        </div>
+                    </div>
+                    
+                    <div className="mode-card buyer-mode-card">
+                        <div className="mode-card-icon">🔍</div>
+                        <h2 className="mode-card-title">I'm a Buyer</h2>
+                        <p className="mode-card-description">
+                            Find products you're looking for and connect with sellers in your area.
+                        </p>
+                        <button 
+                            onClick={() => handleModeSelect('buyer')}
+                            className="mode-card-button"
+                            disabled={saving}
+                        >
+                            {saving ? 'Saving...' : 'Choose Buyer Mode'}
+                        </button>
+                        <div className="mode-requirements">
+                            <p><strong>Required for Buyer Setup:</strong></p>
+                            <ul className="mode-features">
+                                <li>Your location</li>
+                                <li>Phone number</li>
+                                <li>Product interests</li>
+                            </ul>
+                        </div>
                     </div>
                 </div>
+                
+                <div className="mode-selection-footer">
+                    <p className="mode-note">
+                        <strong>Note:</strong> You will be required to complete a setup form for your chosen mode.
+                    </p>
+                    <button
+                        onClick={handleBack}
+                        style={{
+                            marginTop: '20px',
+                            background: 'none',
+                            border: 'none',
+                            color: '#666',
+                            cursor: 'pointer',
+                            fontSize: '14px',
+                            textDecoration: 'underline'
+                        }}
+                    >
+                        ← Back to Login
+                    </button>
+                </div>
             </div>
-        
+        </div>
     );
 };
 

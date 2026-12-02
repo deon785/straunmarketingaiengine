@@ -5,7 +5,14 @@
   "installCommand": "npm install",
   "framework": "vite",
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+  {
+    "source": "/app/assets/(.*)",
+    "destination": "/app/assets/$1"
+  },
+  {
+    "source": "/(.*)",
+    "destination": "/index.html"
+  }
   ],
   "headers": [
     {
