@@ -20,6 +20,9 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
+  
+  // ✅ 1. Create a ref for the file input
+  const fileInputRef = useRef(null); 
   const progressIntervalRef = useRef(null);
   const MAX_RETRIES = 2;
 
@@ -37,17 +40,14 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
     setRetryCount(0);
   }, [clearProgressInterval]);
 
-  // ✅ Detect mobile device
   const isMobile = useCallback(() => {
     return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   }, []);
 
-  // ✅ Check if device has enough memory
   const isLowMemoryDevice = useCallback(() => {
     return navigator.deviceMemory && navigator.deviceMemory < 4;
   }, []);
 
-  // ✅ COMPRESS IMAGE USING CANVAS (Built into browser - NO external library!)
   const compressImage = useCallback((file) => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -56,7 +56,6 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
         const img = new Image();
         img.src = event.target.result;
         img.onload = () => {
-          // ✅ Determine max size based on device
           const isMobileDevice = isMobile();
           const isLowMemory = isLowMemoryDevice();
           
@@ -71,7 +70,6 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
             quality = 0.85;
           }
           
-          // ✅ Resize image
           let width = img.width;
           let height = img.height;
           
@@ -89,7 +87,6 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, width, height);
           
-          // ✅ Convert to blob with quality
           canvas.toBlob((blob) => {
             resolve(blob);
           }, 'image/jpeg', quality);
@@ -121,39 +118,26 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
         return;
       }
 
-      // ✅ Validate file size (max 20MB for all devices)
       const maxSizeMB = 20;
       if (imageFile.size > maxSizeMB * 1024 * 1024) {
         throw new Error(`Image too large. Please select an image under ${maxSizeMB}MB.`);
       }
 
-      // Validate file type
       const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg', 'image/heic', 'image/heif'];
       if (!validTypes.includes(imageFile.type) && !imageFile.type.startsWith('image/')) {
         throw new Error('Please upload a valid image (JPEG, PNG, or WebP)');
       }
 
-      console.log('📸 Original size:', (imageFile.size / 1024 / 1024).toFixed(2), 'MB');
-      console.log('📱 Mobile device:', isMobile());
-      console.log('💾 Low memory device:', isLowMemoryDevice());
-
-      // ✅ COMPRESS THE IMAGE
       let uploadFile = imageFile;
       
-      // ✅ Always compress if file > 500KB
       if (imageFile.size > 500 * 1024) {
         try {
-          console.log('🔄 Compressing image...');
           const compressedBlob = await compressImage(imageFile);
           uploadFile = new File([compressedBlob], imageFile.name, { type: 'image/jpeg' });
-          console.log('✅ Compressed size:', (uploadFile.size / 1024).toFixed(2), 'KB');
           
-          // ✅ If still too large, compress more aggressively
           if (uploadFile.size > 300 * 1024 && isMobile()) {
-            console.log('🔄 Still large, compressing further...');
             const compressedBlob2 = await compressImage(uploadFile);
             uploadFile = new File([compressedBlob2], imageFile.name, { type: 'image/jpeg' });
-            console.log('✅ Final compressed size:', (uploadFile.size / 1024).toFixed(2), 'KB');
           }
         } catch (compressError) {
           console.warn('⚠️ Compression failed, using original file:', compressError);
@@ -161,19 +145,16 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
         }
       }
 
-      // Generate unique filename
       const fileExt = 'jpg';
       const fileName = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}.${fileExt}`;
       const filePath = fileName;
 
-      // Start progress interval
       const isMobileDevice = isMobile();
       const progressInterval = isMobileDevice ? 300 : 150;
       progressIntervalRef.current = setInterval(() => {
         setUploadProgress(prev => Math.min(prev + (isMobileDevice ? 5 : 10), 90));
       }, progressInterval);
 
-      // ✅ Upload with retry and timeout
       const uploadTimeout = isMobileDevice ? 60000 : 30000;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), uploadTimeout);
@@ -197,8 +178,8 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
           setRetryCount(prev => prev + 1);
           setError(`Upload failed. Retrying (${retryCount + 1}/${MAX_RETRIES})...`);
           setTimeout(() => {
-            const input = document.getElementById('image-upload-input');
-            if (input) input.value = '';
+            // ✅ 2. Reset the input using the ref
+            if (fileInputRef.current) fileInputRef.current.value = '';
             handleUpload(event);
           }, 2000);
           return;
@@ -206,7 +187,6 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
         throw uploadError;
       }
 
-      // Get public URL
       const { data } = supabase.storage
         .from('product-images')
         .getPublicUrl(filePath);
@@ -259,8 +239,9 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
       position: 'relative',
       marginBottom: '15px'
     }}>
+      {/* ✅ 3. Attach the ref to the input and remove the hardcoded ID */}
       <input
-        id="image-upload-input"
+        ref={fileInputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp,image/jpg"
         onChange={handleUpload}
@@ -286,7 +267,8 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
           transition: 'all 0.2s ease',
           opacity: uploading ? 0.7 : 1
         }}
-        onClick={() => !uploading && document.getElementById('image-upload-input').click()}
+        // ✅ 4. Trigger the click using the ref
+        onClick={() => !uploading && fileInputRef.current?.click()}
         onDragOver={(e) => {
           if (uploading) return;
           e.preventDefault();

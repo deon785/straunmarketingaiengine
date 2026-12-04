@@ -694,7 +694,6 @@ const SellerSetupForm = ({ onProfileComplete, existingData }) => {
             textAlign: 'center',
           }}>
             <ImageUploader
-              key={imageUrl || 'empty'}
               onUploadSuccess={(url) => setImageUrl(url)}
               onUploadError={(err) => setError(err)}
             />

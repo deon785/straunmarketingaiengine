@@ -307,7 +307,6 @@ const ProductForm = ({ user, profile, product = null, onSaved, onCancel }) => {
           <label style={labelStyle}>Product Image *</label>
           <div style={{ background: '#fafbfc', border: '2px dashed #cbd5e1', borderRadius: '14px', padding: '20px', textAlign: 'center' }}>
             <ImageUploader
-              key={imageUrl || 'empty'}
               onUploadSuccess={(url) => setImageUrl(url)}
               onUploadError={(err) => setError(err)}
             />
