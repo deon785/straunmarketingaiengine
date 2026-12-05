@@ -1486,7 +1486,7 @@ const UserDashboard = ({userId: propUserId, userName: propUserName, userEmail: p
                                             </div>
                                             
                                             <div style={styles.claimedDealDetails}>
-                                                <span>💰 ${claim.deal_price || '0'}</span>
+                                                <span>💰 ${Number(claim.deal_price || claim.product?.price || 0).toFixed(2)}</span>
                                                 <span>👤 {claim.seller_name || 'Unknown Seller'}</span>
                                                 <span>📅 {new Date(claim.claimed_at).toLocaleDateString()}</span>
                                             </div>
