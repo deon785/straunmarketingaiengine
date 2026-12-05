@@ -160,7 +160,7 @@ const SellerDashboard = ({ user, profile: initialProfile, onBackToSocial }) => {
   const handleSaved = useCallback(() => {
     setView('catalog');
     setEditingProduct(null);
-    fetchMyProducts();
+    fetchDashboardData();
   }, [fetchDashboardData]);
 
   const handleEdit = useCallback((product) => {

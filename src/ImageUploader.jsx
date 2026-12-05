@@ -166,8 +166,8 @@ const ImageUploader = ({ onUploadSuccess, onUploadError }) => {
             cacheControl: '31536000',
             upsert: false,
             contentType: 'image/jpeg',
-            signal: controller.signal
-          })
+          }), 
+        3 // Retry 3 times natively
       );
 
       clearTimeout(timeoutId);
