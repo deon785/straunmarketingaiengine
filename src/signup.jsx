@@ -765,7 +765,7 @@ const Auth = () => {
         } else if (intent === 'seller') {
           navigate('/seller-decision', { replace: true });
         } else {
-          navigate('/app', { replace: true });
+          navigate('/mode-selection', { replace: true });
         }
       }, 300);
 
@@ -803,7 +803,7 @@ const Auth = () => {
 
       if (error) throw error;
 
-            // ✅ FIX: Do NOT await this. Let it run in the background.
+      // ✅ FIX: Do NOT await this. Let it run in the background.
       storeUserInLocalStorage(data).catch(err => console.warn('Storage error:', err));
       
       setMessage({
@@ -816,10 +816,24 @@ const Auth = () => {
       
       sessionStorage.setItem('_signup_handled_redirect', String(Date.now()));
 
+      // After the successful sign-in block:
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('is_seller, is_buyer, seller_setup_completed, buyer_setup_completed')
+        .eq('user_id', data.user.id)
+        .maybeSingle();
+
       // ✅ Navigate IMMEDIATELY based on intent
       if (intent === 'buyer') {
         navigate('/buyer-decision', { replace: true });
       } else if (intent === 'seller') {
+        navigate('/seller-decision', { replace: true });
+      } else if (!profile || (!profile.is_seller && !profile.is_buyer)) {
+        // If they have no mode, send them to the selection screen
+        navigate('/mode-selection', { replace: true });
+      } else if (profile.is_buyer && !profile.buyer_setup_completed) {
+        navigate('/buyer-decision', { replace: true });
+      } else if (profile.is_seller && !profile.seller_setup_completed) {
         navigate('/seller-decision', { replace: true });
       } else {
         navigate('/app', { replace: true });
@@ -843,7 +857,7 @@ const Auth = () => {
     }
   }, [storeUserInLocalStorage, navigate, bouncer, intent]);
 
-    // ============ FORM SUBMIT ============
+  // ============ FORM SUBMIT ============
   // ✅ We now accept the 'isSigningUp' boolean directly from the form submission
   const handleSubmit = useCallback(async (e, isSigningUp) => {
     e.preventDefault();

@@ -977,7 +977,13 @@ function App() {
                                 <NotificationDetail />
                               </ProtectedRoute>
                             } 
-                          />              
+                          /> 
+
+                          <Route path="/mode-selection" element={
+                            <ProtectedRoute>
+                              <ModeSelection />
+                            </ProtectedRoute>
+                          } />             
 
                           <Route path="/buyer/shop/:sellerId" element={
                             <ProtectedRoute>

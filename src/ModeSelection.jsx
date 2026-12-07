@@ -11,6 +11,16 @@ const ModeSelection = () => {
     const { setMode, clearAuthState } = useAuthActions();
     const [saving, setSaving] = useState(false);
 
+    useEffect(() => {
+        // If we are here and there's no user after 2.5 seconds, bail to login
+        if (!user) {
+            const timer = setTimeout(() => {
+                safeNavigate('/login?fresh=true');
+            }, 2500);
+            return () => clearTimeout(timer);
+        }
+    }, [user]);
+
     // ✅ Safe navigation
     const safeNavigate = (path) => {
         try {
@@ -23,38 +33,43 @@ const ModeSelection = () => {
 
     // ✅ Handle mode selection
     const handleModeSelect = async (mode) => {
-        if (!user?.id) return; // Safety check
+        if (!user?.id) return; 
         setSaving(true);
         
-        // 1. Save to localStorage for the current session (UI state)
-        setMode(mode); 
-        
         try {
-            // 2. Save the capability to the database so Admin dashboard knows
+            // 1. Save the capability to the database FIRST
             const updateData = mode === 'buyer' 
                 ? { is_buyer: true } 
                 : { is_seller: true };
 
+            // Use upsert so if the signup insert failed, this fixes it
             const { error } = await supabase
                 .from('profiles')
-                .update(updateData)
-                .eq('user_id', user.id);
+                .upsert(
+                    { user_id: user.id, ...updateData },
+                    { onConflict: 'user_id' }
+                );
 
-            if (error) console.error("Failed to save mode to database:", error);
+            if (error) throw error; // Stop if DB fails
+            
+            // 2. Save to localStorage / AuthContext ONLY after DB succeeds
+            setMode(mode); 
+            
+            // 3. Send them to the setup form
+            if (mode === 'buyer') {
+                safeNavigate('/buyer-decision');
+            } else {
+                safeNavigate('/seller-decision');
+            }
             
         } catch (err) {
-            console.error("DB Error:", err);
+            console.error("DB Error saving mode:", err);
+            // YOU SHOULD ADD A TOAST OR MESSAGE HERE SO THE USER KNOWS IT FAILED
+            alert("Could not save your selection. Please check your connection and try again.");
         } finally {
             setSaving(false);
         }
-        
-        // 3. Send them to the setup form
-        if (mode === 'buyer') {
-            safeNavigate('/buyer-decision');
-        } else {
-            safeNavigate('/seller-decision');
-        }
-    };  
+    };    
     
     // ✅ Handle back to login
     const handleBack = async () => {

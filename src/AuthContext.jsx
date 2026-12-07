@@ -80,40 +80,31 @@ export const AuthProvider = ({ children }) => {
 
   // ✅ Add this useEffect to navigate after sign in
   useEffect(() => {
-    if (!user || !isAuthenticated) return;
+    if (!user || !isAuthenticated || loading) return;
 
-    // ✅ FIX: ALWAYS skip if we are on the login page.
-    // signup.jsx is responsible for navigating away from /login.
-    if (window.location.pathname === '/login') {
-      console.log('[Auth] On login page - letting signup.jsx handle redirect');
+    const currentPath = window.location.pathname;
+    
+    // 1. Skip if we are on the login page (signup.jsx handles redirect)
+    if (currentPath === '/login') return;
+    
+    // 2. Don't redirect if they are on the Admin page, Homepage, or Mode Selection
+    if (currentPath === '/admin' || currentPath === '/' || currentPath === '/mode-selection') return;
+    
+    // 3. Don't redirect if they have an intent
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('intent')) return;
+
+    // 4. THE FIX: If they have no mode, but they are deep in the app (like /app), send them to select a mode
+    if (!selectedMode) {
+      console.log('[Auth] 🚀 No mode selected - redirecting to mode-selection');
+      navigate('/mode-selection', { replace: true });
       return;
     }
-    
-    if (user && isAuthenticated) {
-      // 1. Don't redirect if they are on the Admin page
-      if (window.location.pathname === '/admin') {
-        console.log('[Auth] 👑 On admin page - SKIPPING redirect');
-        return;
-      }
-      
-      // 2. Don't redirect if they are on the Homepage
-      if (window.location.pathname === '/') {
-        console.log('[Auth] 🏠 On homepage - allowing browsing');
-        return;
-      }
-
-      // 3. Don't redirect if they have an intent
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('intent')) {
-        console.log('[Auth] 🎯 Intent detected - letting signup.jsx handle redirect');
-        return;
-      }
-    }
-  }, [user, isAuthenticated, navigate]);
-
+  }, [user, isAuthenticated, selectedMode, loading, navigate]); // ✅ Added selectedMode to deps
+  
   // ✅ Listen for auth changes (sign in, sign out)
   useEffect(() => {
-    let settled = false;   // ← guard against double-fire
+    let settled = false;   
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
@@ -126,33 +117,24 @@ export const AuthProvider = ({ children }) => {
             setLoading(false);
             return;
           }
-          // If session exists, continue
-          const newUser = session?.user || null;
-          if (newUser?.id !== user?.id) {
-            setUser(newUser);
-            setIsAuthenticated(!!newUser);
-            if (!settled) {
-              setLoading(false);   // ✅ always clear loading on initial session
-              settled = true;
-            }
-          
-          }
-          return;
         }
         
-        // ✅ Handle SIGNED_IN
-        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        // ✅ Handle SIGNED_IN or INITIAL_SESSION with a session
+        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
           const newUser = session?.user || null;
           
-          if (newUser?.id !== user?.id) {
-            console.log('[Auth] User signed in:', newUser?.email || 'null');
-            setUser(newUser);
-            setIsAuthenticated(!!newUser);
-            if (!settled) {
-              setLoading(false);
-              settled = true;
-            }
-
+          // Only update state if the ID actually changed to prevent loops
+          setUser(prevUser => {
+            if (prevUser?.id === newUser?.id) return prevUser; // Return same reference, no re-render
+            console.log('[Auth] User updated:', newUser?.email || 'null');
+            return newUser;
+          });
+          
+          setIsAuthenticated(!!newUser);
+          
+          if (!settled) {
+            setLoading(false);
+            settled = true;
           }
           
           // ✅ Check mode after sign in
@@ -198,8 +180,9 @@ export const AuthProvider = ({ children }) => {
 
     return () => {
       subscription.unsubscribe();
+      clearTimeout(fallback);
     };
-  }, [user?.id]);
+  }, []); // ✅ FIX: EMPTY DEPENDENCY ARRAY - Mounts only once!
 
   // ✅ Check profile after user signs in
   useEffect(() => {
