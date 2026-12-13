@@ -536,7 +536,7 @@ const ProtectedRoute = React.memo(({ children }) => {
     console.log('🔴 [ProtectedRoute] 🔒 Not authenticated, REDIRECTING to login from:', location.pathname);
     // ✅ Use ref to avoid dep issues
     resetNavigationRef.current();
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login?fresh=true" replace />;
   }
 
   console.log('🟢 [ProtectedRoute] ✅ Allowing access to:', location.pathname);

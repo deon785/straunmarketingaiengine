@@ -16,6 +16,7 @@ const MODE_EXPIRY_MS = 60 * 60 * 1000; // 1 hour
 
 export const AuthProvider = ({ children }) => {
   const navigate = useNavigate();
+  const hasRedirectedRef = useRef(false);
 
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -84,23 +85,26 @@ export const AuthProvider = ({ children }) => {
 
     const currentPath = window.location.pathname;
     
-    // 1. Skip if we are on the login page (signup.jsx handles redirect)
-    if (currentPath === '/login') return;
+    // 1. Skip if we are on the login page or mode selection page
+    if (currentPath === '/login' || currentPath === '/mode-selection') {
+      hasRedirectedRef.current = false; // Reset when on safe pages
+      return;
+    }
     
-    // 2. Don't redirect if they are on the Admin page, Homepage, or Mode Selection
-    if (currentPath === '/admin' || currentPath === '/' || currentPath === '/mode-selection') return;
+    // 2. Don't redirect if they are on the Admin page or Homepage
+    if (currentPath === '/admin' || currentPath === '/') return;
     
     // 3. Don't redirect if they have an intent
     const params = new URLSearchParams(window.location.search);
     if (params.get('intent')) return;
 
-    // 4. THE FIX: If they have no mode, but they are deep in the app (like /app), send them to select a mode
-    if (!selectedMode) {
+    // 4. Redirect to mode selection ONLY if they have no mode AND we haven't tried yet
+    if (!selectedMode && !hasRedirectedRef.current) {
       console.log('[Auth] 🚀 No mode selected - redirecting to mode-selection');
+      hasRedirectedRef.current = true; // Lock it!
       navigate('/mode-selection', { replace: true });
-      return;
     }
-  }, [user, isAuthenticated, selectedMode, loading, navigate]); // ✅ Added selectedMode to deps
+  }, [user, isAuthenticated, selectedMode, loading, navigate]);
   
   // ✅ Listen for auth changes (sign in, sign out)
   useEffect(() => {
