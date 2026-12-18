@@ -967,7 +967,6 @@ function App() {
                           <Route path="/buyer-form" element={<BuyerSetupForm />} />
                           <Route path="/app/seller" element={<SellerRouter />} />
                           <Route path="/deals" element={<DealsPage />} />
-                          <Route path="/mode-selection" element={<ModeSelection />} />
                           <Route path="/dashboard" element={<UserDashboard />} />
 
                           <Route 

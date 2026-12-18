@@ -1,5 +1,5 @@
 // src/ModeSelection.jsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthState, useAuthActions } from './AuthContext';
 import { supabase } from './lib/supabase';
@@ -7,19 +7,9 @@ import './App.css';
 
 const ModeSelection = () => {
     const navigate = useNavigate();
-    const { user } = useAuthState();
+    const { user, loading } = useAuthState();  
     const { setMode, clearAuthState } = useAuthActions();
     const [saving, setSaving] = useState(false);
-
-    useEffect(() => {
-        // If we are here and there's no user after 2.5 seconds, bail to login
-        if (!user) {
-            const timer = setTimeout(() => {
-                safeNavigate('/login?fresh=true');
-            }, 2500);
-            return () => clearTimeout(timer);
-        }
-    }, [user]);
 
     // ✅ Safe navigation
     const safeNavigate = (path) => {
@@ -30,6 +20,15 @@ const ModeSelection = () => {
             window.location.href = path;
         }
     };
+
+    useEffect(() => {
+        if (loading) return;
+        if (user) return;
+        const timer = setTimeout(() => {
+            safeNavigate('/login?fresh=true');
+        }, 3000);
+        return () => clearTimeout(timer);
+    }, [user, loading, safeNavigate]);
 
     // ✅ Handle mode selection
     const handleModeSelect = async (mode) => {
