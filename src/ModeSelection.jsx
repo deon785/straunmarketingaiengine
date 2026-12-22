@@ -63,8 +63,14 @@ const ModeSelection = () => {
             
         } catch (err) {
             console.error("DB Error saving mode:", err);
-            // YOU SHOULD ADD A TOAST OR MESSAGE HERE SO THE USER KNOWS IT FAILED
-            alert("Could not save your selection. Please check your connection and try again.");
+            alert(
+                "DB Error:\n" +
+                "Message: " + (err?.message || 'no message') + "\n" +
+                "Code: " + (err?.code || 'no code') + "\n" +
+                "Details: " + (err?.details || 'no details') + "\n" +
+                "Hint: " + (err?.hint || 'no hint')
+            );
+
         } finally {
             setSaving(false);
         }

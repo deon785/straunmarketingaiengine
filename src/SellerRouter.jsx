@@ -106,8 +106,8 @@ const SellerRouter = () => {
         {route === 'profile-setup' && (
           <SellerProfileSetup
             user={user}
-            existingData={profile}
-            onProfileComplete={(updatedProfile) => {
+            existingProfile={profile}
+            onComplete={(updatedProfile) => {
               setProfile(updatedProfile);
               setRoute('dashboard');
             }}

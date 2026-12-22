@@ -76,8 +76,13 @@ const SellerProfileSetup = ({ user, existingProfile, onComplete }) => {
 
       if (upsertError) throw upsertError;
 
-      ReactGA.event({ category: 'Seller', action: 'Profile_Setup_Complete' });
-      onComplete(result);
+      if (typeof ReactGA?.event === 'function') {
+        ReactGA.event({ category: 'Seller', action: 'Profile_Setup_Complete' });
+      }
+
+      if (typeof onComplete === 'function') {
+        onComplete(result);
+      }
     } catch (err) {
       console.error('Profile setup failed:', err);
       setError(err.message || 'Failed to save profile. Please try again.');
