@@ -169,8 +169,12 @@ const SellerDashboard = ({ user, profile: initialProfile, onBackToSocial }) => {
   }, []);
 
   const handleDeleted = useCallback((id) => {
+    if (!id) {
+      fetchDashboardData(); // refresh instead of filtering by null
+      return;
+    }
     setProducts(prev => prev.filter(p => p.id !== id));
-  }, []);
+  }, [fetchDashboardData]);
 
   if (view === 'add' || view === 'edit') {
     return (
@@ -478,7 +482,7 @@ const SellerDashboard = ({ user, profile: initialProfile, onBackToSocial }) => {
       ) : error ? (
         <div style={{ padding: '16px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px' }}>
           <p style={{ color: T.errorText, marginBottom: '12px' }}>{error}</p>
-          <button onClick={fetchMyProducts} style={{ padding: '8px 16px', background: '#dc2626', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}>
+          <button onClick={fetchDashboardData} style={{ padding: '8px 16px', background: '#dc2626', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}>
             Retry
           </button>
         </div>
@@ -488,6 +492,9 @@ const SellerDashboard = ({ user, profile: initialProfile, onBackToSocial }) => {
           onEdit={handleEdit}
           onDeleted={handleDeleted}
           onAddFirst={() => setView('add')}
+          onStockUpdated={(id, newStock) => {
+            setProducts(prev => prev.map(p => p.id === id ? { ...p, stock: newStock } : p));
+          }}
         />
       )}
     </div>

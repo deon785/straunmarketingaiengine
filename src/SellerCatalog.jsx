@@ -8,7 +8,7 @@ const T = {
   primary: '#4361ee', errorText: '#dc2626', success: '#10b981'
 };
 
-const SellerCatalog = ({ products, onEdit, onDeleted, onAddFirst }) => {
+const SellerCatalog = ({ products, onEdit, onDeleted, onAddFirst, onStockUpdated }) => {
   const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState(null);
   const [updatingStockId, setUpdatingStockId] = useState(null);
@@ -60,15 +60,8 @@ const SellerCatalog = ({ products, onEdit, onDeleted, onAddFirst }) => {
 
       if (updateErr) throw updateErr;
       
-      // Update the local state instantly so the UI feels snappy
-      // We call the parent's fetch function if provided, or you can update the array directly.
-      // For simplicity, we reload the products from the parent.
-      if (onEdit) {
-         // We use a trick: just trigger a re-fetch by calling the parent's fetch function
-         // In this setup, modifying the array directly is faster:
-         product.stock = newStock; 
-         // Force a re-render (if your parent doesn't auto-update)
-         onDeleted?.(null); // Hack to trigger refresh - ideally, you pass a 'onRefresh' prop
+      if (typeof onStockUpdated === 'function') {
+        onStockUpdated(product.id, newStock);
       }
       
     } catch (err) {
